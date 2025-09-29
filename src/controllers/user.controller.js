@@ -1,6 +1,28 @@
 async function routes(fastify, options) {
   const collection = fastify.mongo.db.collection("users");
-
+  const postUserOptions = {
+    schema: {
+      body: {
+        type: "object",
+        required: ["name", "email"],
+        properties: {
+          name: { type: "string" },
+          email: { type: "string", format: "email" },
+        },
+      },
+    },
+  };
+  const patchUserOptions = {
+    schema: {
+      body: {
+        type: "object",
+        required: ["name"],
+        properties: {
+          name: { type: "string" },
+        },
+      },
+    },
+  };
   fastify.get("/users", async (request, reply) => {
     const users = await collection.find().toArray();
     if (users.length > 0) {
@@ -29,13 +51,13 @@ async function routes(fastify, options) {
     return { message: "User creation failed" };
   });
 
-  fastify.patch("/users/:id",patchUserOptions, async (request, reply) => {
-    const {name} = request.body;
+  fastify.patch("/users/:id", patchUserOptions, async (request, reply) => {
+    const { name } = request.body;
     const { id } = request.params;
     const result = await collection.updateOne({ _id: id }, { $set: { name } });
     console.log(result);
-    if(result.matchedCount === 0){
-        return { message: "User not found" };
+    if (result.matchedCount === 0) {
+      return { message: "User not found" };
     }
     return { message: "User updated successfully" };
   });
