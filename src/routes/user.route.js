@@ -1,7 +1,6 @@
-import { ObjectId } from "mongodb";
+import prisma from "../config/prisma.config.js";
 
 async function routes(fastify, options) {
-  const collection = fastify.mongo.db.collection("users");
   const postUserOptions = {
     schema: {
       body: {
@@ -35,6 +34,7 @@ async function routes(fastify, options) {
       },
     },
   };
+
   const patchUserOptions = {
     schema: {
       body: {
@@ -66,6 +66,7 @@ async function routes(fastify, options) {
       },
     },
   };
+
   const deleteUserOptions = {
     schema: {
       params: {
@@ -97,9 +98,10 @@ async function routes(fastify, options) {
       },
     },
   };
+
   fastify.get("/users", async (request, reply) => {
     try {
-      const users = await collection.find().toArray();
+      const users = await prisma.user.findMany();
       if (users.length > 0) {
         return { users };
       }
@@ -110,33 +112,25 @@ async function routes(fastify, options) {
     }
   });
 
-  fastify.delete("/users/:id", deleteUserOptions, async (request, reply) => {
-    try {
-      const { id } = request.params;
-      const objectId = new ObjectId(id);
-      const result = await collection.deleteOne({ _id: objectId });
-      if (result.deletedCount > 0) {
-        return { message: "User deleted successfully" };
-      }
-      return reply.status(404).send({ message: "User not found" });
-    } catch (error) {
-      console.error("Error deleting user:", error);
-      return reply.status(500).send({ message: "Internal server error" });
-    }
-  });
-
   fastify.post("/users", postUserOptions, async (request, reply) => {
     try {
-      const user = request.body;
-      const existingUser = await collection.findOne({ email: user.email });
+      const { name, email } = request.body;
+
+      const existingUser = await prisma.user.findUnique({
+        where: { email },
+      });
+
       if (existingUser) {
         return reply.code(400).send({ message: "Email already exists" });
       }
-      const result = await collection.insertOne(user);
-      console.log("\n\nResult: ", result);
+
+      const newUser = await prisma.user.create({
+        data: { name, email },
+      });
+
       return reply
         .code(201)
-        .send({ message: "User created successfully", user: result });
+        .send({ message: "User created successfully", user: newUser });
     } catch (error) {
       console.error("Error creating user:", error);
       return reply.status(500).send({ message: "Internal server error" });
@@ -147,16 +141,39 @@ async function routes(fastify, options) {
     try {
       const { name } = request.body;
       const { id } = request.params;
-      const result = await collection.updateOne(
-        { _id: id },
-        { $set: { name } }
-      );
-      if (result.matchedCount === 0) {
+
+      const user = await prisma.user.updateMany({
+        where: { id },
+        data: { name },
+      });
+
+      if (user.count === 0) {
         return reply.code(404).send({ message: "User not found" });
       }
+
       return reply.code(200).send({ message: "User updated successfully" });
     } catch (error) {
       console.error("Error updating user:", error);
+      return reply.status(500).send({ message: "Internal server error" });
+    }
+  });
+
+  // DELETE user
+  fastify.delete("/users/:id", deleteUserOptions, async (request, reply) => {
+    try {
+      const { id } = request.params;
+
+      const deletedUser = await prisma.user.deleteMany({
+        where: { id },
+      });
+
+      if (deletedUser.count === 0) {
+        return reply.status(404).send({ message: "User not found" });
+      }
+
+      return reply.send({ message: "User deleted successfully" });
+    } catch (error) {
+      console.error("Error deleting user:", error);
       return reply.status(500).send({ message: "Internal server error" });
     }
   });
